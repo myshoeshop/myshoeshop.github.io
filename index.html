@@ -40,6 +40,7 @@ small,#msg{color:var(--mute)}
 <p id="msg">عم يتم التحميل…</p>
 <div id="form" class="card"></div>
 <div id="out"></div>
+<button id="backup" class="on" hidden>⬇️ نسخة احتياطية (Excel)</button>
 <button id="logout" hidden>تسجيل خروج</button>
 </main>
 <script>
@@ -185,6 +186,13 @@ function editUI(r,s,d){const old=r.type==='stock'?r.cost:r.price;
   d.style.flexWrap='wrap';}
 function go(t){tab=t;ed=null;armed=null;say('');for(const b of $('nav').children)b.className=b.dataset.t===t?'on':'';buildForm();render();}
 for(const [t,n] of Object.entries(TABS)){const b=el('button',n);b.dataset.t=t;b.onclick=()=>{if(!busy)go(t)};$('nav').append(b);}
+function backup(){if(!rows.length)return say('ما في بيانات للحفظ لسا');
+  const T={sale:'بيع',stock:'شراء',ret:'مرتجع',exp:'مصروف',draw:'سحب'};
+  const cell=v=>{let t=String(v??'');if(typeof v==='string'&&/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
+  const data=[['التاريخ','الساعة','النوع','الموديل أو البيان','العدد','السعر','سعر الشراء','المجموع','الاسم','رقم الفاتورة','ملاحظة','دولار','سعر الصرف'],
+    ...[...rows].reverse().map(x=>[iso(x.ts),new Date(x.ts).toTimeString().slice(0,5),T[x.type],x.name,x.qty,x.type==='stock'?'':x.price,x.cost,(x.type==='stock'?(x.cost||0):x.price)*x.qty,x.party,x.inv,x.note,x.usd,x.rate])];
+  const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+data.map(l=>l.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  a.download='shop-backup-'+iso(Date.now())+'.csv';a.click();say('نزل الملف على التنزيلات');}
 (()=>{
   $('nav').hidden=$('form').hidden=true;
   if(!window.firebase){say('ما قدرنا نحمّل البرنامج. تأكد من النت وحدّث الصفحة');return;}
@@ -200,6 +208,7 @@ for(const [t,n] of Object.entries(TABS)){const b=el('button',n);b.dataset.t=t;b.
     if(!user){say('');return;}
     if(started)return;started=true;
     owner=user.email==='owner@shoeshop.com';db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>say('تنبيه: الحفظ بلا نت مو متاح على هالمتصفح'));
+    $('backup').hidden=!owner;$('backup').onclick=backup;
     go('home');say('عم يتم التحميل…');
     db.collection('settings').doc('perms').onSnapshot(d=>{canEdit=!!d.data()?.edit;render();},()=>{});
     db.collection('entries').orderBy('ts','desc').onSnapshot({includeMetadataChanges:true},q=>{waiting=q.docs.filter(d=>d.metadata.hasPendingWrites).length;net();rows=q.docs.map(d=>({...d.data(),id:d.id}));if($('msg').textContent==='عم يتم التحميل…')say('');render();},()=>say('ما قدرنا نحمّل البيانات'));
