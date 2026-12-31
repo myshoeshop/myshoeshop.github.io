@@ -132,6 +132,9 @@ function render(){const out=$('out');out.textContent='';
   const all=calc(rows),draws=rows.filter(r=>r.type==='draw'),drawn=draws.reduce((a,r)=>a+r.price,0);
   if(tab==='home'){const now=new Date(),day=iso(now),back=n=>iso(new Date(now.getFullYear(),now.getMonth(),now.getDate()-n));
     const net=(a,b)=>fmt(calc(between(a,b)).net);
+    const today=between(day,day),sum=(t,f='price')=>today.filter(x=>x.type===t).reduce((a,x)=>a+(x[f]||0)*x.qty,0);
+    const sold=sum('sale'),back_=sum('ret'),spent=sum('exp'),took=sum('draw'),bought=sum('stock','cost'),box=sold-back_-spent-took;
+    card('💵 صندوق اليوم',[['المبيعات',fmt(sold)],['ناقص المرتجعات',fmt(back_)],['ناقص المصاريف',fmt(spent)],['ناقص سحب البياع',fmt(took)],['لازم يكون بالصندوق',fmt(box)],...(bought?[['شراء اليوم',fmt(bought)],['إذا دفعت الشراء من الصندوق',fmt(box-bought)]]:[])]);
     card('الربح الصافي',[['اليوم',net(day,day)],['مبارح',net(back(1),back(1))],['هالأسبوع (من السبت)',net(back((now.getDay()+1)%7),day)],['هالشهر',net(day.slice(0,8)+'01',day)],['كل مدة العمل',fmt(all.net)]]);
     const list=between(from,to),t=calc(list),sales=list.filter(r=>r.type==='sale'||r.type==='ret'),g=r=>r.type==='ret'?-r.qty:r.qty;
     card(from||to?'الفترة المختارة':'ملخص كل المدة',[['المبيعات',fmt(t.sales)],['رأس مال البضاعة المباعة',fmt(t.cogs)],['المصاريف',fmt(t.exp)],['الربح الصافي',fmt(t.net)],['حصة البياع 30٪',fmt(Math.max(t.net,0)*.3)],['حصة صاحب المحل 70٪',fmt(t.net>0?t.net*.7:t.net)]]);
@@ -148,6 +151,9 @@ function render(){const out=$('out');out.textContent='';
     card('مصاريف هالشهر حسب الفئة',money(group(e.filter(r=>iso(r.ts).startsWith(m)),r=>r.name,r=>r.price*r.qty)));
     card('كل المصاريف حسب الفئة',money(group(e,r=>r.name,r=>r.price*r.qty)));}
   if(tab==='store'){const s=[...stockMap().values()];
+    const limit=Date.now()-30*864e5;
+    card('🐌 بضاعة راكدة (ما انباعت من 30 يوم)',s.filter(o=>{if(o.left<=0)return false;const mine=rows.filter(x=>(x.type==='sale'||x.type==='stock')&&key(x)===key(o));
+      return mine.some(x=>x.type==='stock'&&x.ts<=limit)&&!mine.some(x=>x.type==='sale'&&x.ts>limit);}).map(o=>[label(o),'ضالل '+o.left]));
     card('قيمة البضاعة بالمستودع',[['برأس المال',fmt(s.reduce((a,o)=>a+Math.max(o.left,0)*(o.cost||0),0))]]);
     card('قرّبت تخلص (2 أو أقل)',s.filter(o=>o.left<=2).map(o=>[label(o),o.left]));
     card('المستودع',s.map(o=>[label(o),o.left]));}
