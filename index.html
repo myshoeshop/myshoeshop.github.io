@@ -26,6 +26,8 @@ small,#msg{color:var(--mute)}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
 </head>
 <body>
 <main>
@@ -34,6 +36,7 @@ small,#msg{color:var(--mute)}
 <input id="pass" type="password" placeholder="كلمة السر" autocomplete="current-password">
 <button id="enter" class="on">دخول</button></div>
 <nav id="nav"></nav>
+<p id="net" style="font-weight:700"></p>
 <p id="msg">عم يتم التحميل…</p>
 <div id="form" class="card"></div>
 <div id="out"></div>
@@ -41,7 +44,7 @@ small,#msg{color:var(--mute)}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let db=null,owner=false,rows=[],tab='home',cart=[],ed=null,canEdit=false,kind='sale',armed=null,busy=false,from='',to='';
+let waiting=0,db=null,owner=false,rows=[],tab='home',cart=[],ed=null,canEdit=false,kind='sale',armed=null,busy=false,from='',to='';
 const TABS={home:'المختصر',sale:'فاتورة بيع',stock:'فاتورة شراء',ret:'مرتجع',inv:'الفواتير',store:'المستودع',exp:'المصاريف',draw:'سحوبات',log:'السجل'};
 const CATS=['إيجار','كهربا ومي','إنترنت واتصالات','نقل','أكياس وتغليف','ضيافة','صيانة','رواتب','ضرايب ورسوم','غير ذلك'];
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;}
@@ -49,6 +52,9 @@ const num=v=>{const s=v.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.inde
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('en-US');
 const iso=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const key=r=>r.name.trim().toLowerCase().replace(/\s+/g,' ').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const net=()=>{$('net').textContent=waiting?'⏳ '+waiting+' حركة ناطرة النت لتنبعت':navigator.onLine?'':'📴 ما في إنترنت';};
+addEventListener('online',net);addEventListener('offline',net);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 const say=t=>$('msg').textContent=t;
 function stockMap(){const m=new Map();
   for(const r of [...rows].reverse()){if(!['sale','stock','ret'].includes(r.type))continue;
@@ -74,7 +80,7 @@ let curDay=iso(Date.now());
 function tick(){const d=iso(Date.now());if(d===curDay)return;if($('date')&&$('date').value===curDay)$('date').value=d;curDay=d;if(db)render();}
 setInterval(tick,15000);
 const stamp=d=>!d||d===iso(Date.now())?Date.now():new Date(d+'T12:00').getTime();
-const put=o=>db.collection('entries').doc(Date.now()+'-'+Math.random().toString(36).slice(2,7)).set(o);
+const put=o=>{db.collection('entries').doc(Date.now()+'-'+Math.random().toString(36).slice(2,7)).set(o).catch(()=>say('⚠️ السيرفر رفض حركة وما انحفظت'));return Promise.resolve();};
 
 function addLine(){const q=num(val('qty')||'1'),usd=tab==='stock'&&val('cur')==='usd',rate=usd?num(val('rate')):1;
   let p=num(val('price')),line;
@@ -187,16 +193,16 @@ for(const [t,n] of Object.entries(TABS)){const b=el('button',n);b.dataset.t=t;b.
   $('enter').onclick=async()=>{let u=val('user').toLowerCase();if(!u||!$('pass').value)return say('اكتب اسم المستخدم وكلمة السر');
     if(!u.includes('@'))u+='@shoeshop.com';say('لحظة…');
     try{await auth.signInWithEmailAndPassword(u,$('pass').value);}catch(e){say(e.code==='auth/network-request-failed'?'ما في اتصال، تأكد من النت':'ما قدرنا ندخل، تأكد من الاسم وكلمة السر');}};
-  $('logout').onclick=async()=>{await auth.signOut();location.reload();};
+  $('logout').onclick=async()=>{if(waiting||!navigator.onLine)return say('لا تسجل خروج قبل ما يرجع النت وتنبعت الحركات');await auth.signOut();location.reload();};
   let started=false;
   auth.onAuthStateChanged(user=>{
     $('login').hidden=!!user;$('nav').hidden=$('logout').hidden=!user;
     if(!user){say('');return;}
     if(started)return;started=true;
-    owner=user.email==='owner@shoeshop.com';db=firebase.firestore();
+    owner=user.email==='owner@shoeshop.com';db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>say('تنبيه: الحفظ بلا نت مو متاح على هالمتصفح'));
     go('home');say('عم يتم التحميل…');
     db.collection('settings').doc('perms').onSnapshot(d=>{canEdit=!!d.data()?.edit;render();},()=>{});
-    db.collection('entries').orderBy('ts','desc').onSnapshot(q=>{rows=q.docs.map(d=>({...d.data(),id:d.id}));if($('msg').textContent==='عم يتم التحميل…')say('');render();},()=>say('ما قدرنا نحمّل البيانات'));
+    db.collection('entries').orderBy('ts','desc').onSnapshot({includeMetadataChanges:true},q=>{waiting=q.docs.filter(d=>d.metadata.hasPendingWrites).length;net();rows=q.docs.map(d=>({...d.data(),id:d.id}));if($('msg').textContent==='عم يتم التحميل…')say('');render();},()=>say('ما قدرنا نحمّل البيانات'));
   });
 })();
 </script>
